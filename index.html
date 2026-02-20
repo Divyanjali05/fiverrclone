@@ -1,0 +1,1177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>FreelanceHub - Connect with Top Freelancers</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+    }
+    @keyframes slideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes slideInFromLeft { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
+    .animate-slideIn { animation: slideIn 0.3s ease-out; }
+    .animate-fadeIn { animation: fadeIn 0.5s ease-out; }
+    .animate-slideInFromLeft { animation: slideInFromLeft 0.3s ease-out; }
+    .gradient-primary { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+    .gradient-success { background: linear-gradient(135deg, #11b981 0%, #059669 100%); }
+    .card-hover { transition: all 0.3s ease; }
+    .card-hover:hover { transform: translateY(-4px); box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); }
+    .back-button {
+      display: inline-flex; align-items: center; gap: 0.5rem;
+      padding: 0.5rem 1rem; background: white;
+      border: 1px solid #e5e7eb; border-radius: 0.5rem;
+      color: #555; font-weight: 600; cursor: pointer; transition: all 0.3s;
+    }
+    .back-button:hover { background: #f8f9fa; color: #222; }
+    .glass-panel {
+      background: rgba(255,255,255,0.08);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255,255,255,0.12);
+      box-shadow: 0 8px 32px rgba(0,0,0,0.37);
+    }
+  </style>
+</head>
+<body class="min-h-screen">
+<div id="app" class="h-full w-full"></div>
+<script>
+// ────────────────────────────────────────────────────────────────────────────────
+// State
+// ────────────────────────────────────────────────────────────────────────────────
+let appState = {
+  currentPage: 'landing',
+  currentUser: null,
+  users: [],
+  jobs: [],
+  applications: [],
+  messages: [],
+  conversations: [],
+  selectedConversation: null,
+  selectedJobDetail: null,
+  adminTab: 'dashboard',
+  clientTab: 'dashboard',
+  freelancerTab: 'dashboard',
+  myGigs: [], // ← added for create gig feature
+  editConfig: {
+    app_title: 'FreelanceHub',
+    app_tagline: 'Connect with Top Freelancers',
+    browse_jobs_label: 'Browse Jobs',
+    my_applications_label: 'My Applications',
+    my_profile_label: 'My Profile',
+    message_placeholder: 'Type your message...',
+    apply_button_text: 'Apply Now',
+    application_success_message: 'Application submitted successfully!'
+  }
+};
+// ────────────────────────────────────────────────────────────────────────────────
+// Mock Data
+// ────────────────────────────────────────────────────────────────────────────────
+function generateMockUsers() {
+  return [
+    { id: '1', name: 'Admin User', email: 'admin@freelancehub.com', role: 'admin', status: 'active' },
+    { id: '2', name: 'Sarah Developer', email: 'sarah@dev.com', role: 'freelancer', status: 'active', skills: 'React, Node.js, MongoDB, Tailwind', bio: 'Full-stack developer with 5+ years experience', hourlyRate: 55, profilePhoto: null },
+    { id: '3', name: 'John Designer', email: 'john@design.com', role: 'freelancer', status: 'active', skills: 'UI/UX, Figma, Adobe XD', bio: 'Creative designer passionate about UX', hourlyRate: 45 },
+    { id: '4', name: 'Tech Startup Co', email: 'hello@techstartup.com', role: 'client', status: 'active' },
+    { id: '5', name: 'Digital Agency', email: 'contact@agency.com', role: 'client', status: 'active' }
+  ];
+}
+function generateMockJobs() {
+  return [
+    { id: 'job1', title: 'Website Redesign & Development', budget: 1800, description: 'Modern, responsive redesign of our corporate website with new branding and improved UX.', category: 'Web Development', timeline: '3-4 weeks', client: 'Tech Startup Co', posted: '5 days ago', proposals: 14 },
+    { id: 'job2', title: 'Cross-Platform Mobile App (React Native)', budget: 4200, description: 'Build iOS & Android app with user auth, payments, push notifications and admin dashboard.', category: 'Mobile Development', timeline: '8 weeks', client: 'Digital Agency', posted: '2 days ago', proposals: 9 },
+    { id: 'job3', title: 'Brand Identity & Logo Design', budget: 950, description: 'Complete brand identity including logo, color palette, typography and business card design.', category: 'Graphic Design', timeline: '10 days', client: 'Tech Startup Co', posted: '1 week ago', proposals: 22 }
+  ];
+}
+// ────────────────────────────────────────────────────────────────────────────────
+// Auth & Helpers
+// ────────────────────────────────────────────────────────────────────────────────
+function handleLogin(email, password, role) {
+  const valid = {
+    admin: { email: 'admin@freelancehub.com', password: 'admin123' },
+    client: { email: 'hello@techstartup.com', password: 'client123' },
+    freelancer: { email: 'sarah@dev.com', password: 'freelancer123' }
+  };
+  if (valid[role] && email === valid[role].email && password === valid[role].password) {
+    const user = appState.users.find(u => u.email === email && u.role === role);
+    if (user) {
+      appState.currentUser = { ...user };
+      appState.currentPage = role + '-dashboard';
+      renderApp();
+    }
+  } else {
+    showErrorMessage('Invalid credentials');
+  }
+}
+function showErrorMessage(msg) {
+  const el = document.getElementById('loginFormContainer') || document.body;
+  const div = document.createElement('div');
+  div.className = 'bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4 flex items-center gap-2 animate-slideIn';
+  div.innerHTML = `<i class="fas fa-exclamation-circle"></i> ${msg}`;
+  el.prepend(div);
+  setTimeout(() => div.remove(), 5000);
+}
+function handleLogout() {
+  appState.currentUser = null;
+  appState.currentPage = 'landing';
+  appState.selectedJobDetail = null;
+  renderApp();
+}
+function handlePhotoUpload(e) {
+  const file = e.target.files[0];
+  if (!file || !file.type.startsWith('image/') || file.size > 5*1024*1024) {
+    alert('Please upload an image ≤ 5MB');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = ev => {
+    if (appState.currentUser) appState.currentUser.profilePhoto = ev.target.result;
+    document.getElementById('profilePreview')?.setAttribute('src', ev.target.result);
+  };
+  reader.readAsDataURL(file);
+}
+// ────────────────────────────────────────────────────────────────────────────────
+// Landing + Login
+// ────────────────────────────────────────────────────────────────────────────────
+function renderLanding() {
+  return `
+    <div class="min-h-screen flex flex-col">
+      <nav class="bg-white shadow-sm sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
+          <div class="flex items-center gap-3">
+            <i class="fas fa-briefcase text-3xl text-purple-600"></i>
+            <span class="font-bold text-2xl">${appState.editConfig.app_title}</span>
+          </div>
+          <button onclick="appState.currentPage='login'; renderApp();"
+                  class="bg-purple-600 text-white px-6 py-2.5 rounded-lg hover:bg-purple-700">
+            Login
+          </button>
+        </div>
+      </nav>
+      <section class="gradient-primary text-white py-24 px-4 flex-1">
+        <div class="max-w-4xl mx-auto text-center">
+          <h1 class="text-5xl md:text-6xl font-bold mb-6">${appState.editConfig.app_tagline}</h1>
+          <p class="text-xl mb-10">Find top talent or get hired — fast, secure, global.</p>
+          <button onclick="appState.currentPage='login'; renderApp();"
+                  class="bg-white text-purple-700 px-10 py-4 rounded-xl font-bold text-lg shadow-lg hover:shadow-xl">
+            Get Started
+          </button>
+        </div>
+      </section>
+      <footer class="bg-gray-900 text-gray-400 py-8 text-center">
+        <p>© ${new Date().getFullYear()} FreelanceHub</p>
+      </footer>
+    </div>
+  `;
+}
+function renderLogin() {
+  return `
+    <div class="min-h-screen flex items-center justify-center bg-gradient-to-br from-purple-700 to-indigo-900 p-4">
+      <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-8">
+        <div class="text-center mb-8">
+          <h1 class="text-3xl font-bold text-gray-900">${appState.editConfig.app_title}</h1>
+          <p class="text-gray-600 mt-2">Sign in to continue</p>
+        </div>
+        <div class="space-y-4 mb-6">
+          <button onclick="showLoginForm('admin')" class="w-full bg-purple-50 hover:bg-purple-100 text-purple-700 py-3.5 rounded-lg font-semibold flex items-center justify-center gap-3 border border-purple-200">
+            <i class="fas fa-crown"></i> Admin
+          </button>
+          <button onclick="showLoginForm('client')" class="w-full bg-blue-50 hover:bg-blue-100 text-blue-700 py-3.5 rounded-lg font-semibold flex items-center justify-center gap-3 border border-blue-200">
+            <i class="fas fa-building"></i> Client
+          </button>
+          <button onclick="showLoginForm('freelancer')" class="w-full bg-green-50 hover:bg-green-100 text-green-700 py-3.5 rounded-lg font-semibold flex items-center justify-center gap-3 border border-green-200">
+            <i class="fas fa-code"></i> Freelancer
+          </button>
+        </div>
+        <div id="loginFormContainer"></div>
+        <div class="mt-8 p-4 bg-blue-50 border border-blue-200 rounded text-sm">
+          <p class="font-semibold mb-2">Test Accounts:</p>
+          <p>Admin → admin@freelancehub.com / admin123</p>
+          <p>Client → hello@techstartup.com / client123</p>
+          <p>Freelancer → sarah@dev.com / freelancer123</p>
+        </div>
+      </div>
+    </div>
+  `;
+}
+function showLoginForm(role) {
+  const colors = { admin: 'purple', client: 'blue', freelancer: 'green' };
+  const c = colors[role];
+  document.getElementById('loginFormContainer').innerHTML = `
+    <form onsubmit="handleLoginSubmit(event, '${role}')" class="space-y-5">
+      <div>
+        <label class="block text-sm font-semibold mb-1.5 text-gray-700">Email</label>
+        <input type="email" id="email" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-${c}-500"/>
+      </div>
+      <div>
+        <label class="block text-sm font-semibold mb-1.5 text-gray-700">Password</label>
+        <input type="password" id="password" required class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-${c}-500"/>
+      </div>
+      <button type="submit" class="w-full bg-${c}-600 hover:bg-${c}-700 text-white py-3.5 rounded-lg font-semibold transition shadow-sm">
+        Login as ${role.charAt(0).toUpperCase() + role.slice(1)}
+      </button>
+    </form>
+  `;
+}
+function handleLoginSubmit(e, role) {
+  e.preventDefault();
+  const email = document.getElementById('email').value.trim();
+  const password = document.getElementById('password').value;
+  handleLogin(email, password, role);
+}
+// ────────────────────────────────────────────────────────────────────────────────
+// ADMIN DASHBOARD (your original code - unchanged)
+// ────────────────────────────────────────────────────────────────────────────────
+function renderAdminDashboard() {
+  if (!appState.adminTab) appState.adminTab = 'dashboard';
+  const stats = {
+    totalUsers: appState.users.length,
+    activeFreelancers: appState.users.filter(u => u.role === 'freelancer' && u.status === 'active').length,
+    activeClients: appState.users.filter(u => u.role === 'client' && u.status === 'active').length,
+    pendingApprovals: appState.users.filter(u => u.status === 'pending').length || 0,
+    totalJobs: 124,
+    openJobs: 41,
+    completedJobs: 83,
+    totalRevenue: 87450,
+    avgRating: 4.7
+  };
+  return `
+    <div class="flex h-screen bg-gray-50 overflow-hidden">
+      <aside class="w-64 bg-white shadow-lg hidden md:block overflow-y-auto">
+        <div class="p-6">
+          <div class="flex items-center gap-3 mb-10">
+            <i class="fas fa-crown text-3xl text-purple-600"></i>
+            <span class="text-xl font-bold text-gray-900">Admin Panel</span>
+          </div>
+          <nav class="space-y-1">
+            ${['dashboard','users','approvals','jobs','analytics','reports','settings'].map(tab => `
+              <button onclick="appState.adminTab='${tab}'; renderApp();"
+                      class="w-full text-left px-5 py-3.5 rounded-lg transition font-medium ${appState.adminTab === tab ? 'bg-purple-100 text-purple-700' : 'text-gray-700 hover:bg-gray-100'}">
+                <i class="fas fa-${ {dashboard:'chart-line', users:'users', approvals:'check-circle', jobs:'briefcase', analytics:'chart-bar', reports:'file-alt', settings:'cog'}[tab] } mr-3"></i>
+                ${tab.charAt(0).toUpperCase() + tab.slice(1)}
+              </button>
+            `).join('')}
+          </nav>
+          <div class="mt-10 pt-6 border-t">
+            <button onclick="handleLogout()" class="w-full text-left px-5 py-3.5 text-red-600 hover:bg-red-50 rounded-lg transition font-medium">
+              <i class="fas fa-sign-out-alt mr-3"></i> Logout
+            </button>
+          </div>
+        </div>
+      </aside>
+      <main class="flex-1 p-6 md:p-8 overflow-y-auto">
+        <header class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
+          <h1 class="text-2xl md:text-3xl font-bold text-gray-900">Admin Dashboard</h1>
+          <div class="flex items-center gap-4">
+            <span class="font-medium text-gray-700">${appState.currentUser?.name || 'Admin'}</span>
+            <button onclick="handleLogout()" class="bg-red-600 hover:bg-red-700 text-white px-5 py-2 rounded-lg text-sm font-medium transition">
+              Logout
+            </button>
+          </div>
+        </header>
+        ${appState.adminTab === 'dashboard' ? `
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-5 mb-10">
+            <div class="bg-white p-5 rounded-xl shadow-sm border">
+              <p class="text-sm text-gray-600">Total Users</p>
+              <p class="text-3xl font-bold mt-1">${stats.totalUsers}</p>
+            </div>
+            <div class="bg-white p-5 rounded-xl shadow-sm border">
+              <p class="text-sm text-gray-600">Active Freelancers</p>
+              <p class="text-3xl font-bold text-green-600 mt-1">${stats.activeFreelancers}</p>
+            </div>
+            <div class="bg-white p-5 rounded-xl shadow-sm border">
+              <p class="text-sm text-gray-600">Active Clients</p>
+              <p class="text-3xl font-bold text-blue-600 mt-1">${stats.activeClients}</p>
+            </div>
+            <div class="bg-white p-5 rounded-xl shadow-sm border">
+              <p class="text-sm text-gray-600">Pending Approvals</p>
+              <p class="text-3xl font-bold text-orange-600 mt-1">${stats.pendingApprovals}</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white p-6 rounded-xl shadow-sm border">
+              <h3 class="text-lg font-semibold mb-4">Recent Activity</h3>
+              <div class="space-y-3 text-sm">
+                <div class="flex justify-between"><span>New freelancer: Emma Frontend</span><span class="text-gray-500">2 hours ago</span></div>
+                <div class="flex justify-between"><span>Job posted: E-commerce Website</span><span class="text-gray-500">5 hours ago</span></div>
+                <div class="flex justify-between"><span>Payment released: $2,100</span><span class="text-gray-500">Yesterday</span></div>
+              </div>
+            </div>
+            <div class="bg-white p-6 rounded-xl shadow-sm border">
+              <h3 class="text-lg font-semibold mb-4">Platform Overview</h3>
+              <div class="space-y-3">
+                <div class="flex justify-between"><span>Total Jobs</span><span class="font-bold">${stats.totalJobs}</span></div>
+                <div class="flex justify-between"><span>Open Jobs</span><span class="font-bold text-blue-600">${stats.openJobs}</span></div>
+                <div class="flex justify-between"><span>Completed Jobs</span><span class="font-bold text-green-600">${stats.completedJobs}</span></div>
+              </div>
+            </div>
+          </div>
+        ` : ''}
+        ${appState.adminTab === 'users' ? `
+          <div class="bg-white rounded-xl shadow-sm border overflow-hidden">
+            <div class="p-6 border-b flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+              <h2 class="text-xl font-bold">All Users (${appState.users.length})</h2>
+              <input type="text" placeholder="Search by name or email..." class="flex-1 sm:w-64 px-4 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-400"/>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm text-left">
+                <thead class="bg-gray-50">
+                  <tr>
+                    <th class="px-6 py-4 font-semibold">Name</th>
+                    <th class="px-6 py-4 font-semibold">Email</th>
+                    <th class="px-6 py-4 font-semibold">Role</th>
+                    <th class="px-6 py-4 font-semibold">Status</th>
+                    <th class="px-6 py-4 font-semibold">Joined</th>
+                    <th class="px-6 py-4 font-semibold">Actions</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y">
+                  ${appState.users.map(u => `
+                    <tr class="hover:bg-gray-50 transition">
+                      <td class="px-6 py-4 font-medium">${u.name}</td>
+                      <td class="px-6 py-4 text-gray-600">${u.email}</td>
+                      <td class="px-6 py-4">
+                        <span class="px-3 py-1 rounded-full text-xs font-medium ${u.role === 'admin' ? 'bg-purple-100 text-purple-700' : u.role === 'client' ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700'}">
+                          ${u.role}
+                        </span>
+                      </td>
+                      <td class="px-6 py-4">
+                        <span class="px-3 py-1 rounded-full text-xs font-medium ${u.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}">
+                          ${u.status}
+                        </span>
+                      </td>
+                      <td class="px-6 py-4 text-gray-500">${u.joined || 'N/A'}</td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <button class="text-blue-600 hover:underline text-xs mr-3">Edit</button>
+                        <button class="text-red-600 hover:underline text-xs">Suspend</button>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ` : ''}
+        ${appState.adminTab === 'approvals' ? `
+          <div class="bg-white rounded-xl shadow-sm border p-6">
+            <h2 class="text-xl font-bold mb-6">Pending Approvals (${stats.pendingApprovals})</h2>
+            ${stats.pendingApprovals === 0 ? `
+              <div class="text-center py-16 text-gray-500">
+                <i class="fas fa-check-circle text-6xl text-green-400 mb-4 block"></i>
+                <p class="text-lg font-medium">All users are approved</p>
+              </div>
+            ` : `
+              <div class="space-y-5">
+                ${appState.users.filter(u => u.status === 'pending').map(u => `
+                  <div class="flex flex-col sm:flex-row sm:items-center justify-between p-5 border rounded-lg gap-4">
+                    <div class="flex items-center gap-4">
+                      <div class="w-14 h-14 rounded-full bg-gray-200 flex items-center justify-center text-xl font-bold text-gray-600">
+                        ${u.name.charAt(0)}
+                      </div>
+                      <div>
+                        <p class="font-medium text-lg">${u.name}</p>
+                        <p class="text-sm text-gray-600">${u.email}</p>
+                        <p class="text-sm text-gray-500 mt-1">${u.role} • Joined ${u.joined || 'N/A'}</p>
+                      </div>
+                    </div>
+                    <div class="flex gap-3">
+                      <button class="bg-green-600 hover:bg-green-700 text-white px-6 py-2.5 rounded-lg text-sm font-medium transition">Approve</button>
+                      <button class="bg-red-600 hover:bg-red-700 text-white px-6 py-2.5 rounded-lg text-sm font-medium transition">Reject</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        ` : ''}
+        ${appState.adminTab === 'jobs' ? `
+          <div class="bg-white rounded-xl shadow-sm border p-6">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+              <h2 class="text-xl font-bold">All Jobs (${stats.totalJobs})</h2>
+              <div class="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
+                <select class="px-4 py-2.5 border rounded-lg text-sm">
+                  <option>All Status</option>
+                  <option>Open</option>
+                  <option>In Progress</option>
+                  <option>Completed</option>
+                </select>
+                <input type="text" placeholder="Search jobs..." class="flex-1 px-4 py-2.5 border rounded-lg text-sm"/>
+              </div>
+            </div>
+            <div class="space-y-4">
+              <div class="p-5 border rounded-lg hover:bg-gray-50">
+                <div class="flex justify-between items-start flex-wrap gap-3">
+                  <div>
+                    <h3 class="font-semibold text-lg">Mobile App UI/UX Design</h3>
+                    <p class="text-sm text-gray-600 mt-1">Client: Digital Agency • Budget: $2,800 • 12 proposals</p>
+                  </div>
+                  <span class="px-4 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-medium">Open</span>
+                </div>
+              </div>
+              <div class="p-5 border rounded-lg hover:bg-gray-50">
+                <div class="flex justify-between items-start flex-wrap gap-3">
+                  <div>
+                    <h3 class="font-semibold text-lg">E-commerce Backend & API</h3>
+                    <p class="text-sm text-gray-600 mt-1">Client: Tech Startup Co • Budget: $4,200 • 8 proposals</p>
+                  </div>
+                  <span class="px-4 py-1 bg-green-100 text-green-700 rounded-full text-xs font-medium">In Progress</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        ` : ''}
+        ${appState.adminTab === 'analytics' ? `
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white rounded-xl shadow-sm border p-6">
+              <h3 class="text-lg font-semibold mb-6">Revenue & Growth</h3>
+              <div class="h-64 bg-gray-50 rounded-lg flex items-center justify-center text-gray-500 font-medium">
+                [Revenue Trend Chart Placeholder]
+              </div>
+            </div>
+            <div class="bg-white rounded-xl shadow-sm border p-6">
+              <h3 class="text-lg font-semibold mb-6">Top Categories</h3>
+              <ul class="space-y-4">
+                <li class="flex justify-between"><span>Web Development</span><span class="font-bold">38%</span></li>
+                <li class="flex justify-between"><span>Mobile Apps</span><span class="font-bold">26%</span></li>
+                <li class="flex justify-between"><span>UI/UX Design</span><span class="font-bold">21%</span></li>
+              </ul>
+            </div>
+          </div>
+        ` : ''}
+        ${appState.adminTab === 'reports' ? `
+          <div class="bg-white rounded-xl shadow-sm border p-6">
+            <h2 class="text-xl font-bold mb-6">Platform Reports</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-10">
+              <div class="p-6 bg-purple-50 rounded-xl text-center">
+                <p class="text-sm text-purple-700 mb-2">Monthly Revenue</p>
+                <p class="text-3xl font-bold text-purple-800">$${stats.totalRevenue.toLocaleString()}</p>
+              </div>
+              <div class="p-6 bg-green-50 rounded-xl text-center">
+                <p class="text-sm text-green-700 mb-2">Completion Rate</p>
+                <p class="text-3xl font-bold text-green-800">96.8%</p>
+              </div>
+              <div class="p-6 bg-blue-50 rounded-xl text-center">
+                <p class="text-sm text-blue-700 mb-2">New Users (30d)</p>
+                <p class="text-3xl font-bold text-blue-800">+214</p>
+              </div>
+            </div>
+            <button class="bg-purple-600 hover:bg-purple-700 text-white px-8 py-3 rounded-lg font-medium transition">
+              <i class="fas fa-download mr-2"></i> Download Report (PDF)
+            </button>
+          </div>
+        ` : ''}
+        ${appState.adminTab === 'settings' ? `
+          <div class="bg-white rounded-xl shadow-sm border p-8 max-w-3xl mx-auto">
+            <h2 class="text-xl font-bold mb-8">Platform Settings</h2>
+            <div class="space-y-10">
+              <div>
+                <h3 class="font-semibold text-lg mb-4">Commission & Fees</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                  <div>
+                    <label class="block text-sm text-gray-700 mb-2">Freelancer Commission (%)</label>
+                    <input type="number" value="15" class="w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"/>
+                  </div>
+                  <div>
+                    <label class="block text-sm text-gray-700 mb-2">Client Service Fee (%)</label>
+                    <input type="number" value="5" class="w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"/>
+                  </div>
+                </div>
+              </div>
+              <div class="pt-6 border-t">
+                <button class="bg-purple-600 hover:bg-purple-700 text-white px-8 py-3 rounded-lg font-medium transition">
+                  Save Changes
+                </button>
+              </div>
+            </div>
+          </div>
+        ` : ''}
+      </main>
+    </div>
+  `;
+}
+// ────────────────────────────────────────────────────────────────────────────────
+// CLIENT DASHBOARD (your original code - unchanged)
+// ────────────────────────────────────────────────────────────────────────────────
+function renderClientDashboard() {
+  if (!appState.clientTab) appState.clientTab = 'dashboard';
+  const mockApplications = [
+    { title: 'Website Redesign', status: 'Under Review', applied: '3 days ago', budget: '$1,800', timeline: '3 weeks' },
+    { title: 'Mobile App Development', status: 'Hired', applied: '2 weeks ago', budget: '$4,200', timeline: '8 weeks' },
+    { title: 'Logo & Brand Identity', status: 'Rejected', applied: '10 days ago', budget: '$950', timeline: '10 days' }
+  ];
+  return `
+    <div class="flex h-screen bg-gray-50 overflow-hidden">
+      <aside class="w-64 bg-white shadow-lg hidden md:block overflow-y-auto">
+        <div class="p-6">
+          <div class="flex items-center gap-3 mb-10">
+            <i class="fas fa-building text-3xl text-blue-600"></i>
+            <span class="text-xl font-bold text-gray-900">Client Hub</span>
+          </div>
+          <nav class="space-y-1.5">
+            ${['dashboard','browse-jobs','my-applications','profile','messages'].map(tab => `
+              <button onclick="appState.clientTab='${tab}'; appState.selectedJobDetail=null; renderApp();"
+                      class="w-full text-left px-5 py-3.5 rounded-lg transition font-medium ${appState.clientTab === tab ? 'bg-blue-100 text-blue-700' : 'text-gray-700 hover:bg-gray-100'}">
+                <i class="fas fa-${ {dashboard:'chart-line', 'browse-jobs':'search', 'my-applications':'file-alt', profile:'user', messages:'comments'}[tab] } mr-3"></i>
+                ${tab === 'browse-jobs' ? appState.editConfig.browse_jobs_label : tab === 'my-applications' ? appState.editConfig.my_applications_label : tab === 'profile' ? appState.editConfig.my_profile_label : tab.charAt(0).toUpperCase() + tab.slice(1)}
+              </button>
+            `).join('')}
+          </nav>
+          <div class="mt-10 pt-6 border-t">
+            <button onclick="handleLogout()" class="w-full text-left px-5 py-3.5 text-red-600 hover:bg-red-50 rounded-lg transition font-medium">
+              <i class="fas fa-sign-out-alt mr-3"></i> Logout
+            </button>
+          </div>
+        </div>
+      </aside>
+      <main class="flex-1 p-6 md:p-8 overflow-y-auto">
+        <header class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
+          <h1 class="text-2xl md:text-3xl font-bold text-gray-900">Client Dashboard</h1>
+          <div class="flex items-center gap-4">
+            <span class="font-medium text-gray-700">${appState.currentUser?.name || 'Client'}</span>
+            <button onclick="handleLogout()" class="bg-red-600 hover:bg-red-700 text-white px-5 py-2 rounded-lg text-sm font-medium transition">
+              Logout
+            </button>
+          </div>
+        </header>
+        ${appState.clientTab === 'dashboard' ? `
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-10">
+            <div class="bg-white p-6 rounded-xl shadow-sm border card-hover">
+              <p class="text-sm text-gray-600">Active Projects</p>
+              <p class="text-3xl font-bold text-blue-600 mt-2">3</p>
+            </div>
+            <div class="bg-white p-6 rounded-xl shadow-sm border card-hover">
+              <p class="text-sm text-gray-600">Total Spent</p>
+              <p class="text-3xl font-bold text-green-600 mt-2">$12,450</p>
+            </div>
+            <div class="bg-white p-6 rounded-xl shadow-sm border card-hover">
+              <p class="text-sm text-gray-600">Average Rating</p>
+              <p class="text-3xl font-bold text-yellow-600 mt-2">4.8 ★</p>
+            </div>
+            <div class="bg-white p-6 rounded-xl shadow-sm border card-hover">
+              <p class="text-sm text-gray-600">Pending Payments</p>
+              <p class="text-3xl font-bold text-orange-600 mt-2">$2,300</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white p-6 rounded-xl shadow-sm border">
+              <h3 class="text-lg font-semibold mb-4">Recent Projects</h3>
+              <div class="space-y-4">
+                <div class="p-4 border rounded-lg hover:border-blue-300 transition">
+                  <h4 class="font-semibold">Website Redesign</h4>
+                  <p class="text-sm text-gray-600 mt-1">Tech Startup Co • Completed</p>
+                </div>
+                <div class="p-4 border rounded-lg hover:border-blue-300 transition">
+                  <h4 class="font-semibold">Mobile App UI</h4>
+                  <p class="text-sm text-gray-600 mt-1">Digital Agency • In Progress</p>
+                </div>
+              </div>
+            </div>
+            <div class="bg-white p-6 rounded-xl shadow-sm border">
+              <h3 class="text-lg font-semibold mb-4">Profile Strength</h3>
+              <div class="space-y-4">
+                <div>
+                  <div class="flex justify-between mb-2 text-sm">
+                    <span>Completion</span><span class="font-bold">92%</span>
+                  </div>
+                  <div class="w-full bg-gray-200 rounded-full h-2.5">
+                    <div class="bg-blue-600 h-2.5 rounded-full" style="width:92%"></div>
+                  </div>
+                </div>
+                <button class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-lg font-medium transition">
+                  Update Profile
+                </button>
+              </div>
+            </div>
+          </div>
+        ` : ''}
+        ${appState.clientTab === 'browse-jobs' && !appState.selectedJobDetail ? `
+          <div class="space-y-6">
+            <div class="flex flex-col sm:flex-row gap-4">
+              <input type="text" placeholder="Search jobs..." class="flex-1 px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+              <select class="px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option>All Categories</option>
+                <option>Web Development</option>
+                <option>Mobile Development</option>
+                <option>Graphic Design</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              ${generateMockJobs().map(job => `
+                <div onclick="appState.selectedJobDetail = ${JSON.stringify(job)}; renderApp();"
+                     class="bg-white p-6 rounded-xl shadow-sm border card-hover cursor-pointer">
+                  <div class="flex justify-between items-start mb-3">
+                    <h3 class="text-lg font-semibold">${job.title}</h3>
+                    <span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm font-medium">$${job.budget}</span>
+                  </div>
+                  <p class="text-sm text-gray-600 mb-4 line-clamp-2">${job.description}</p>
+                  <div class="flex flex-wrap gap-4 text-sm text-gray-500">
+                    <span><i class="fas fa-tag mr-1"></i>${job.category}</span>
+                    <span><i class="fas fa-clock mr-1"></i>${job.timeline}</span>
+                    <span><i class="fas fa-users mr-1"></i>${job.proposals} proposals</span>
+                  </div>
+                  <div class="mt-4 text-blue-600 font-medium">View Details →</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+        ${appState.clientTab === 'browse-jobs' && appState.selectedJobDetail ? `
+          <div class="space-y-8">
+            <button onclick="appState.selectedJobDetail = null; renderApp();" class="back-button">
+              <i class="fas fa-arrow-left"></i> Back to Browse Jobs
+            </button>
+            <div class="bg-white rounded-xl shadow-sm border p-6 md:p-8">
+              <div class="flex flex-col sm:flex-row justify-between items-start gap-4 mb-6">
+                <div>
+                  <h1 class="text-2xl md:text-3xl font-bold">${appState.selectedJobDetail.title}</h1>
+                  <p class="text-gray-600 mt-2"><i class="fas fa-building mr-2"></i>${appState.selectedJobDetail.client}</p>
+                </div>
+                <div class="text-right">
+                  <p class="text-3xl font-bold text-blue-600">$${appState.selectedJobDetail.budget}</p>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8 p-5 bg-blue-50 rounded-xl">
+                <div>
+                  <p class="text-sm text-gray-600">Timeline</p>
+                  <p class="font-semibold"><i class="fas fa-clock mr-1.5"></i>${appState.selectedJobDetail.timeline}</p>
+                </div>
+                <div>
+                  <p class="text-sm text-gray-600">Category</p>
+                  <p class="font-semibold"><i class="fas fa-tag mr-1.5"></i>${appState.selectedJobDetail.category}</p>
+                </div>
+                <div>
+                  <p class="text-sm text-gray-600">Proposals</p>
+                  <p class="font-semibold"><i class="fas fa-users mr-1.5"></i>${appState.selectedJobDetail.proposals}</p>
+                </div>
+                <div>
+                  <p class="text-sm text-gray-600">Status</p>
+                  <p class="font-semibold text-green-600"><i class="fas fa-check-circle mr-1.5"></i>Open</p>
+                </div>
+              </div>
+              <div class="mb-10">
+                <h3 class="text-xl font-semibold mb-3">Project Description</h3>
+                <p class="text-gray-700 leading-relaxed">${appState.selectedJobDetail.description}</p>
+              </div>
+              <div class="border-t pt-8">
+                <button onclick="alert('${appState.editConfig.application_success_message}');"
+                        class="w-full bg-blue-600 hover:bg-blue-700 text-white py-4 rounded-lg font-bold text-lg transition shadow-md">
+                  <i class="fas fa-paper-plane mr-2"></i> ${appState.editConfig.apply_button_text}
+                </button>
+              </div>
+            </div>
+          </div>
+        ` : ''}
+        ${appState.clientTab === 'my-applications' ? `
+          <div class="space-y-6">
+            <h2 class="text-2xl font-bold mb-6">${appState.editConfig.my_applications_label}</h2>
+            <div class="grid gap-5">
+              ${mockApplications.map(app => `
+                <div class="bg-white p-6 rounded-xl shadow-sm border flex flex-col sm:flex-row justify-between items-start gap-4">
+                  <div>
+                    <h3 class="font-semibold text-lg">${app.title}</h3>
+                    <p class="text-sm text-gray-600 mt-1">Applied ${app.applied} • Budget: ${app.budget} • Timeline: ${app.timeline}</p>
+                  </div>
+                  <span class="px-4 py-1.5 rounded-full text-sm font-medium ${
+                    app.status === 'Hired' ? 'bg-green-100 text-green-700' :
+                    app.status === 'Under Review' ? 'bg-blue-100 text-blue-700' :
+                    'bg-red-100 text-red-700'
+                  }">
+                    ${app.status}
+                  </span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+        ${appState.clientTab === 'profile' ? `
+          <div class="bg-white rounded-xl shadow-sm border p-6 md:p-8 max-w-3xl mx-auto">
+            <h2 class="text-2xl font-bold mb-8">${appState.editConfig.my_profile_label}</h2>
+            <form class="space-y-6">
+              <div>
+                <label class="block text-sm font-semibold text-gray-700 mb-2">Company / Full Name</label>
+                <input type="text" value="${appState.currentUser?.name || ''}" class="w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+              </div>
+              <div>
+                <label class="block text-sm font-semibold text-gray-700 mb-2">About / Bio</label>
+                <textarea class="w-full px-4 py-3 border rounded-lg h-32 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Tell freelancers about your company..."></textarea>
+              </div>
+              <div>
+                <label class="block text-sm font-semibold text-gray-700 mb-2">Website</label>
+                <input type="url" placeholder="https://yourcompany.com" class="w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+              </div>
+              <button type="button" onclick="alert('Profile saved! (demo)')"
+                      class="w-full bg-blue-600 hover:bg-blue-700 text-white py-3.5 rounded-lg font-semibold transition">
+                Save Changes
+              </button>
+            </form>
+          </div>
+        ` : ''}
+        ${appState.clientTab === 'messages' ? `
+          <div class="bg-white rounded-xl shadow-sm border p-6 flex flex-col h-[calc(100vh-140px)]">
+            <h2 class="text-xl font-bold mb-6">Messages</h2>
+            <div class="flex-1 flex items-center justify-center text-gray-500">
+              <div class="text-center">
+                <i class="fas fa-comments text-6xl opacity-30 mb-4 block"></i>
+                <p class="text-lg font-medium">No conversations yet</p>
+                <p class="text-sm mt-2">When you hire freelancers or receive proposals, messages will appear here.</p>
+              </div>
+            </div>
+          </div>
+        ` : ''}
+      </main>
+    </div>
+  `;
+}
+// ────────────────────────────────────────────────────────────────────────────────
+// FREELANCER DASHBOARD with added Create Gig feature
+// ────────────────────────────────────────────────────────────────────────────────
+function renderFreelancerDashboard() {
+  if (!appState.freelancerTab) appState.freelancerTab = 'dashboard';
+  const mockApplications = [
+    { title: 'Website Redesign', status: 'Under Review', applied: '3 days ago', budget: '$1,800', client: 'Tech Startup Co' },
+    { title: 'Mobile App Development', status: 'Hired', applied: '2 weeks ago', budget: '$4,200', client: 'Digital Agency' },
+    { title: 'Logo & Brand Identity', status: 'Rejected', applied: '10 days ago', budget: '$950', client: 'Tech Startup Co' }
+  ];
+  function handleCreateGig(e) {
+    e.preventDefault();
+    const form = e.target;
+    const newGig = {
+      id: Date.now().toString(),
+      title: form.gigTitle.value.trim(),
+      description: form.gigDescription.value.trim(),
+      category: form.gigCategory.value,
+      delivery: form.gigDelivery.value,
+      price: Number(form.gigPrice.value) || 0,
+      createdAt: new Date().toLocaleDateString()
+    };
+    if (!newGig.title || newGig.title.length < 8 || !newGig.description || newGig.description.length < 30 || !newGig.category || !newGig.delivery || newGig.price < 5) {
+      alert("Please fill all fields properly.\nTitle ≥ 8 chars\nDescription ≥ 30 chars\nPrice ≥ $5");
+      return;
+    }
+    appState.myGigs.unshift(newGig);
+    form.reset();
+    renderApp();
+    alert("Gig created successfully!");
+  }
+  return `
+    <div class="flex h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-teal-900 text-white overflow-hidden">
+      <!-- Sidebar -->
+      <aside class="w-64 glass-panel shadow-2xl hidden md:block overflow-y-auto">
+        <div class="p-6">
+          <div class="flex items-center gap-3 mb-10">
+            <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center">
+              <i class="fas fa-code text-white text-lg"></i>
+            </div>
+            <span class="text-xl font-bold">Freelancer Hub</span>
+          </div>
+          <nav class="space-y-1.5">
+            ${['dashboard','browse-jobs','my-applications','create-gig','my-profile','messages','earnings','active-projects','portfolio','reviews'].map(tab => `
+              <button onclick="appState.freelancerTab='${tab}'; appState.selectedJobDetail=null; renderApp();"
+                      class="w-full text-left px-5 py-3.5 rounded-lg transition ${appState.freelancerTab === tab ? 'bg-emerald-600 text-white shadow-md' : 'hover:bg-white/10'}">
+                <i class="fas fa-${
+                  {dashboard:'chart-line', 'browse-jobs':'search', 'my-applications':'file-alt', 'create-gig':'plus-square', 'my-profile':'user', messages:'comments', earnings:'wallet', 'active-projects':'tasks', portfolio:'images', reviews:'star'}[tab]
+                } mr-3"></i>
+                ${tab === 'my-profile' ? 'Profile' : tab === 'browse-jobs' ? 'Find Jobs' : tab === 'my-applications' ? 'Applications' : tab === 'create-gig' ? 'Create Gig' : tab.split('-').map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join(' ')}
+              </button>
+            `).join('')}
+          </nav>
+          <div class="mt-10 pt-6 border-t border-white/20">
+            <button onclick="handleLogout()" class="w-full text-left px-5 py-3.5 text-red-400 hover:bg-red-900/30 rounded-lg transition">
+              <i class="fas fa-sign-out-alt mr-3"></i> Logout
+            </button>
+          </div>
+        </div>
+      </aside>
+      <!-- Main Content -->
+      <main class="flex-1 p-6 md:p-8 overflow-y-auto">
+        <header class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
+          <h1 class="text-2xl md:text-3xl font-bold">Freelancer Dashboard</h1>
+          <div class="flex items-center gap-4">
+            <div class="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-white font-bold">
+              ${appState.currentUser?.name?.charAt(0) || '?'}
+            </div>
+            <span class="font-medium">${appState.currentUser?.name || 'Freelancer'}</span>
+            <button onclick="handleLogout()" class="bg-red-600 hover:bg-red-700 px-5 py-2 rounded-lg text-sm font-medium transition">
+              Logout
+            </button>
+          </div>
+        </header>
+        ${appState.freelancerTab === 'dashboard' ? `
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-10">
+            <div class="glass-panel p-6 rounded-xl">
+              <p class="text-teal-300 text-sm mb-1">Earnings This Month</p>
+              <p class="text-3xl font-bold text-emerald-400">$2,840</p>
+            </div>
+            <div class="glass-panel p-6 rounded-xl">
+              <p class="text-teal-300 text-sm mb-1">Active Projects</p>
+              <p class="text-3xl font-bold text-cyan-400">4</p>
+            </div>
+            <div class="glass-panel p-6 rounded-xl">
+              <p class="text-teal-300 text-sm mb-1">Profile Rating</p>
+              <p class="text-3xl font-bold text-yellow-400">4.9 ★</p>
+            </div>
+            <div class="glass-panel p-6 rounded-xl">
+              <p class="text-teal-300 text-sm mb-1">Job Success</p>
+              <p class="text-3xl font-bold text-violet-400">97%</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="glass-panel p-6 rounded-xl">
+              <h3 class="text-lg font-semibold mb-4 flex items-center gap-2"><i class="fas fa-fire text-orange-400"></i> Recent Activity</h3>
+              <div class="space-y-3 text-sm">
+                <div class="p-3 bg-white/5 rounded-lg">New job offer: $2,000 – Dashboard UI</div>
+                <div class="p-3 bg-white/5 rounded-lg">Milestone completed: 60% – Website Project</div>
+                <div class="p-3 bg-white/5 rounded-lg">5-star review received</div>
+              </div>
+            </div>
+            <div class="glass-panel p-6 rounded-xl">
+              <h3 class="text-lg font-semibold mb-4">Quick Stats</h3>
+              <div class="space-y-4">
+                <div class="flex justify-between"><span>Profile Completion</span><span class="font-bold">98%</span></div>
+                <div class="flex justify-between"><span>Avg Response Time</span><span class="font-bold">1.5 hrs</span></div>
+                <div class="flex justify-between"><span>Endorsements</span><span class="font-bold">156</span></div>
+              </div>
+            </div>
+            <div class="glass-panel p-6 rounded-xl">
+              <h3 class="text-lg font-semibold mb-4">Top Skills</h3>
+              <div class="flex flex-wrap gap-2">
+                <span class="px-3 py-1 bg-emerald-600/30 rounded-full text-sm">React</span>
+                <span class="px-3 py-1 bg-cyan-600/30 rounded-full text-sm">Node.js</span>
+                <span class="px-3 py-1 bg-purple-600/30 rounded-full text-sm">MongoDB</span>
+                <span class="px-3 py-1 bg-pink-600/30 rounded-full text-sm">Tailwind</span>
+              </div>
+            </div>
+          </div>
+        ` : ''}
+        ${appState.freelancerTab === 'create-gig' ? `
+          <div class="space-y-10">
+            <div class="glass-panel rounded-xl p-6 md:p-8">
+              <h2 class="text-2xl font-bold mb-6 flex items-center gap-3">
+                <i class="fas fa-plus-square text-emerald-400"></i> Create a New Gig
+              </h2>
+              <form onsubmit="handleCreateGig(event)" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="md:col-span-2">
+                  <label class="block text-sm font-medium mb-2">Gig Title</label>
+                  <input name="gigTitle" required type="text" placeholder="e.g. I will create a modern landing page with Tailwind & React"
+                         class="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-lg text-white placeholder-gray-300 focus:outline-none focus:border-emerald-400"/>
+                </div>
+                <div class="md:col-span-2">
+                  <label class="block text-sm font-medium mb-2">Description</label>
+                  <textarea name="gigDescription" required rows="5" placeholder="Explain what you offer, deliverables, timeline, revisions..."
+                            class="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-lg text-white placeholder-gray-300 focus:outline-none focus:border-emerald-400"></textarea>
+                </div>
+                <div>
+                  <label class="block text-sm font-medium mb-2">Category</label>
+                  <select name="gigCategory" required class="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-lg text-white focus:outline-none focus:border-emerald-400">
+                    <option value="">Select category</option>
+                    <option>Web Development</option>
+                    <option>UI/UX Design</option>
+                    <option>Graphic Design</option>
+                    <option>Mobile Development</option>
+                    <option>Content Writing</option>
+                    <option>Digital Marketing</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-sm font-medium mb-2">Delivery Time</label>
+                  <select name="gigDelivery" required class="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-lg text-white focus:outline-none focus:border-emerald-400">
+                    <option value="">Select time</option>
+                    <option>1-3 days</option>
+                    <option>3-7 days</option>
+                    <option>1-2 weeks</option>
+                    <option>2-4 weeks</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-sm font-medium mb-2">Price (USD)</label>
+                  <input name="gigPrice" required type="number" min="5" placeholder="Starting at"
+                         class="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-lg text-white placeholder-gray-300 focus:outline-none focus:border-emerald-400"/>
+                </div>
+                <div class="md:col-span-2 mt-4">
+                  <button type="submit" class="w-full bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white py-4 rounded-lg font-bold text-lg transition shadow-lg">
+                    <i class="fas fa-rocket mr-2"></i> Publish Gig
+                  </button>
+                </div>
+              </form>
+            </div>
+            ${appState.myGigs.length > 0 ? `
+              <div class="glass-panel rounded-xl p-6 md:p-8">
+                <h2 class="text-2xl font-bold mb-6">My Gigs (${appState.myGigs.length})</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  ${appState.myGigs.map(gig => `
+                    <div class="glass-panel p-5 rounded-xl border border-white/10 hover:shadow-xl transition">
+                      <h3 class="font-semibold text-lg mb-2 line-clamp-2">${gig.title}</h3>
+                      <p class="text-gray-300 text-sm mb-3 line-clamp-3">${gig.description}</p>
+                      <div class="flex flex-wrap gap-2 mb-3">
+                        <span class="px-2.5 py-1 bg-white/10 rounded-full text-xs">${gig.category}</span>
+                        <span class="px-2.5 py-1 bg-white/10 rounded-full text-xs">${gig.delivery}</span>
+                      </div>
+                      <div class="flex justify-between items-center">
+                        <div class="text-2xl font-bold text-emerald-400">$${gig.price}</div>
+                        <div class="text-xs text-gray-400">${gig.createdAt}</div>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            ` : `
+              <div class="glass-panel p-10 text-center rounded-xl">
+                <i class="fas fa-box-open text-6xl text-gray-500 opacity-50 mb-4 block"></i>
+                <p class="text-lg">No gigs created yet</p>
+              </div>
+            `}
+          </div>
+        ` : ''}
+        ${appState.freelancerTab === 'browse-jobs' && !appState.selectedJobDetail ? `
+          <div class="space-y-6">
+            <div class="glass-panel p-5 rounded-xl flex flex-col sm:flex-row gap-4">
+              <input type="text" placeholder="Search jobs by title, skills or client..." class="flex-1 px-4 py-3 bg-white/10 border border-white/20 rounded-lg text-white placeholder-gray-300 focus:outline-none focus:border-emerald-400"/>
+              <select class="px-4 py-3 bg-white/10 border border-white/20 rounded-lg text-white">
+                <option>All Categories</option>
+                <option>Web Development</option>
+                <option>Mobile Development</option>
+                <option>UI/UX Design</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              ${generateMockJobs().map(job => `
+                <div onclick="appState.selectedJobDetail = ${JSON.stringify(job)}; renderApp();"
+                     class="glass-panel p-6 rounded-xl cursor-pointer hover:shadow-xl transition">
+                  <div class="flex justify-between items-start mb-3">
+                    <h3 class="text-lg font-semibold">${job.title}</h3>
+                    <span class="px-3 py-1 bg-emerald-600/40 rounded-full text-sm font-medium">$${job.budget}</span>
+                  </div>
+                  <p class="text-gray-300 text-sm mb-4 line-clamp-2">${job.description}</p>
+                  <div class="flex flex-wrap gap-3 text-sm text-gray-400">
+                    <span><i class="fas fa-tag mr-1 text-emerald-400"></i>${job.category}</span>
+                    <span><i class="fas fa-clock mr-1 text-cyan-400"></i>${job.timeline}</span>
+                    <span><i class="fas fa-users mr-1 text-purple-400"></i>${job.proposals} proposals</span>
+                  </div>
+                  <div class="mt-4 text-emerald-400 font-medium">View Details →</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+        ${appState.freelancerTab === 'browse-jobs' && appState.selectedJobDetail ? `
+          <div class="space-y-8">
+            <button onclick="appState.selectedJobDetail = null; renderApp();" class="back-button text-gray-800">
+              <i class="fas fa-arrow-left"></i> Back to Jobs
+            </button>
+            <div class="glass-panel rounded-xl p-6 md:p-8">
+              <div class="flex flex-col sm:flex-row justify-between items-start gap-4 mb-6">
+                <div>
+                  <h1 class="text-2xl md:text-3xl font-bold">${appState.selectedJobDetail.title}</h1>
+                  <p class="text-gray-300 mt-2"><i class="fas fa-building mr-2 text-emerald-400"></i>${appState.selectedJobDetail.client}</p>
+                </div>
+                <div class="text-right">
+                  <p class="text-3xl font-bold text-emerald-400">$${appState.selectedJobDetail.budget}</p>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8 p-5 bg-white/5 rounded-xl border border-white/10">
+                <div>
+                  <p class="text-gray-400 text-sm">Timeline</p>
+                  <p class="font-semibold"><i class="fas fa-clock mr-1.5 text-cyan-400"></i>${appState.selectedJobDetail.timeline}</p>
+                </div>
+                <div>
+                  <p class="text-gray-400 text-sm">Category</p>
+                  <p class="font-semibold"><i class="fas fa-tag mr-1.5 text-purple-400"></i>${appState.selectedJobDetail.category}</p>
+                </div>
+                <div>
+                  <p class="text-gray-400 text-sm">Proposals</p>
+                  <p class="font-semibold"><i class="fas fa-users mr-1.5 text-pink-400"></i>${appState.selectedJobDetail.proposals}</p>
+                </div>
+                <div>
+                  <p class="text-gray-400 text-sm">Status</p>
+                  <p class="font-semibold text-emerald-400"><i class="fas fa-check-circle mr-1.5"></i>Open</p>
+                </div>
+              </div>
+              <div class="mb-10">
+                <h3 class="text-xl font-semibold mb-3">Project Description</h3>
+                <p class="text-gray-300 leading-relaxed">${appState.selectedJobDetail.description}</p>
+              </div>
+              <div class="border-t border-white/20 pt-8">
+                <button onclick="alert('Application sent! (demo)');"
+                        class="w-full bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white py-4 rounded-lg font-bold text-lg transition shadow-lg">
+                  <i class="fas fa-paper-plane mr-2"></i> Apply Now
+                </button>
+              </div>
+            </div>
+          </div>
+        ` : ''}
+        ${appState.freelancerTab === 'my-applications' ? `
+          <div class="space-y-6">
+            <h2 class="text-2xl font-bold mb-6">My Applications</h2>
+            <div class="grid gap-5">
+              ${mockApplications.map(app => `
+                <div class="glass-panel p-6 rounded-xl flex flex-col sm:flex-row justify-between items-start gap-4">
+                  <div>
+                    <h3 class="font-semibold text-lg">${app.title}</h3>
+                    <p class="text-gray-300 text-sm mt-1">Applied ${app.applied} • Budget: ${app.budget} • ${app.client}</p>
+                  </div>
+                  <span class="px-4 py-1.5 rounded-full text-sm font-medium ${
+                    app.status === 'Hired' ? 'bg-emerald-600/40 text-white' :
+                    app.status === 'Under Review' ? 'bg-blue-600/40 text-white' :
+                    'bg-red-600/40 text-white'
+                  }">
+                    ${app.status}
+                  </span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+        ${appState.freelancerTab === 'my-profile' ? `
+          <div class="glass-panel rounded-xl p-8 max-w-4xl mx-auto">
+            <h2 class="text-2xl font-bold mb-8">Edit Profile</h2>
+            <div class="space-y-8">
+              <div class="flex flex-col sm:flex-row items-start sm:items-end gap-6">
+                <img id="profilePreview" src="${appState.currentUser?.profilePhoto || `https://ui-avatars.com/api/?name=${appState.currentUser?.name || 'User'}&background=10b981&color=fff&size=128`}"
+                     class="w-32 h-32 rounded-full object-cover border-4 border-emerald-500 shadow-lg"/>
+                <div>
+                  <button onclick="document.getElementById('photoInput').click()"
+                          class="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-lg font-medium transition">
+                    <i class="fas fa-camera mr-2"></i> Change Photo
+                  </button>
+                  <input type="file" id="photoInput" accept="image/*" class="hidden" onchange="handlePhotoUpload(event)"/>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                  <label class="block text-sm font-medium mb-2">Full Name</label>
+                  <input type="text" value="${appState.currentUser?.name || ''}" class="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-lg text-white focus:outline-none focus:border-emerald-400"/>
+                </div>
+                <div>
+                  <label class="block text-sm font-medium mb-2">Professional Title</label>
+                  <input type="text" placeholder="e.g. Full-Stack Developer" value="${appState.currentUser?.title || ''}" class="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-lg text-white focus:outline-none focus:border-emerald-400"/>
+                </div>
+              </div>
+              <div>
+                <label class="block text-sm font-medium mb-2">Bio</label>
+                <textarea class="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-lg h-32 text-white focus:outline-none focus:border-emerald-400">${appState.currentUser?.bio || ''}</textarea>
+              </div>
+              <div>
+                <label class="block text-sm font-medium mb-2">Skills (comma separated)</label>
+                <input type="text" value="${appState.currentUser?.skills || ''}" class="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-lg text-white focus:outline-none focus:border-emerald-400"/>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div>
+                  <label class="block text-sm font-medium mb-2">Hourly Rate ($)</label>
+                  <input type="number" value="${appState.currentUser?.hourlyRate || 50}" class="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-lg text-white focus:outline-none focus:border-emerald-400"/>
+                </div>
+                <div>
+                  <label class="block text-sm font-medium mb-2">Phone</label>
+                  <input type="tel" value="" placeholder="+91 ..." class="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-lg text-white focus:outline-none focus:border-emerald-400"/>
+                </div>
+                <div>
+                  <label class="block text-sm font-medium mb-2">Location</label>
+                  <input type="text" value="" placeholder="City, Country" class="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-lg text-white focus:outline-none focus:border-emerald-400"/>
+                </div>
+              </div>
+              <button onclick="alert('Profile saved! (demo)')"
+                      class="w-full bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white py-3.5 rounded-lg font-bold transition shadow-lg">
+                Save Profile
+              </button>
+            </div>
+          </div>
+        ` : ''}
+        ${appState.freelancerTab === 'messages' ? `
+          <div class="grid grid-cols-1 lg:grid-cols-4 gap-6 h-[calc(100vh-140px)]">
+            <div class="glass-panel rounded-xl overflow-hidden flex flex-col">
+              <div class="bg-white/10 p-4 border-b border-white/20 font-semibold">Conversations</div>
+              <div class="flex-1 overflow-y-auto divide-y divide-white/10">
+                <div class="p-4 text-center text-gray-400 text-sm">No conversations yet</div>
+              </div>
+            </div>
+            <div class="lg:col-span-3 glass-panel rounded-xl flex items-center justify-center text-gray-300">
+              <div class="text-center">
+                <i class="fas fa-comments text-6xl opacity-30 mb-4 block"></i>
+                <p class="text-lg">Select a conversation to start messaging</p>
+              </div>
+            </div>
+          </div>
+        ` : ''}
+        ${appState.freelancerTab === 'earnings' ? `
+          <div class="space-y-8">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              <div class="glass-panel p-6 rounded-xl">
+                <p class="text-teal-300 text-sm mb-1">This Month</p>
+                <p class="text-3xl font-bold text-emerald-400">$2,840</p>
+              </div>
+              <div class="glass-panel p-6 rounded-xl">
+                <p class="text-teal-300 text-sm mb-1">This Year</p>
+                <p class="text-3xl font-bold text-cyan-400">$28,600</p>
+              </div>
+              <div class="glass-panel p-6 rounded-xl">
+                <p class="text-teal-300 text-sm mb-1">Pending</p>
+                <p class="text-3xl font-bold text-yellow-400">$1,200</p>
+              </div>
+              <div class="glass-panel p-6 rounded-xl">
+                <p class="text-teal-300 text-sm mb-1">Withdrawn</p>
+                <p class="text-3xl font-bold text-violet-400">$26,400</p>
+              </div>
+            </div>
+            <div class="glass-panel p-6 rounded-xl">
+              <h3 class="text-lg font-semibold mb-4">Recent Transactions</h3>
+              <div class="space-y-4">
+                <div class="flex justify-between items-center p-4 bg-white/5 rounded-lg">
+                  <div>
+                    <p class="font-medium">Payment received – Website Project</p>
+                    <p class="text-sm text-gray-400">2 days ago</p>
+                  </div>
+                  <span class="text-emerald-400 font-bold">+$1,500</span>
+                </div>
+                <div class="flex justify-between items-center p-4 bg-white/5 rounded-lg">
+                  <div>
+                    <p class="font-medium">Milestone payment – Mobile App</p>
+                    <p class="text-sm text-gray-400">1 week ago</p>
+                  </div>
+                  <span class="text-emerald-400 font-bold">+$1,800</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        ` : ''}
+        ${['active-projects','portfolio','reviews'].includes(appState.freelancerTab) ? `
+          <div class="glass-panel p-8 rounded-xl text-center">
+            <h2 class="text-2xl font-bold mb-6">${appState.freelancerTab.split('-').map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join(' ')}</h2>
+            <i class="fas fa-${ { 'active-projects':'tasks', portfolio:'images', reviews:'star' }[appState.freelancerTab] } text-6xl text-emerald-400 opacity-50 mb-4"></i>
+            <p class="text-lg text-gray-300">This section is ready for your real data</p>
+          </div>
+        ` : ''}
+      </main>
+    </div>
+  `;
+}
+// ────────────────────────────────────────────────────────────────────────────────
+// Render Router
+// ────────────────────────────────────────────────────────────────────────────────
+function renderApp() {
+  let html = '';
+  if (appState.currentPage === 'landing') {
+    html = renderLanding();
+  } else if (appState.currentPage === 'login') {
+    html = renderLogin();
+  } else if (appState.currentPage === 'admin-dashboard') {
+    html = renderAdminDashboard();
+  } else if (appState.currentPage === 'client-dashboard') {
+    html = renderClientDashboard();
+  } else if (appState.currentPage === 'freelancer-dashboard') {
+    html = renderFreelancerDashboard();
+  }
+  document.getElementById('app').innerHTML = html;
+}
+// ────────────────────────────────────────────────────────────────────────────────
+// Initialize
+// ────────────────────────────────────────────────────────────────────────────────
+appState.users = generateMockUsers();
+renderApp();
+</script>
+</body>
+</html> 
